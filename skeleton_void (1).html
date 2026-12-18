@@ -1,0 +1,1949 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Skeleton Void</title>
+    <!-- Load Pixel Font (no neon colors, stark grey/white palette) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+    <!-- Load Three.js r128 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- Load PeerJS for real P2P Host/Join lobbies -->
+    <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
+    <style>
+        /* Reset and full-screen layout */
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            font-family: 'Press Start 2P', monospace;
+        }
+
+        body, html {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #000000;
+            font-family: 'Press Start 2P', monospace;
+        }
+
+        body, html {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #000000;
+            font-family: 'Courier New', Courier, monospace;
+        }
+
+        #game-canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            outline: none;
+        }
+
+        /* Minimalist UI Overlay */
+        #ui-overlay {
+            position: absolute;
+            top: 16px;
+            left: 16px;
+            color: #d4d4d4;
+            pointer-events: none;
+            z-index: 10;
+            text-shadow: 2px 2px 0px #000000;
+            font-size: 9px;
+            line-height: 1.9;
+        }
+
+        /* Main Menu & Settings Overlay (muted monochrome, no neon) */
+        #main-menu, #settings-panel {
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.88);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 18px;
+            z-index: 40;
+            color: #e0e0e0;
+            padding: 24px;
+            text-align: center;
+        }
+
+        #settings-panel {
+            display: none;
+            z-index: 45;
+        }
+
+        .menu-title {
+            font-size: clamp(22px, 5vw, 40px);
+            color: #d8d8d8;
+            letter-spacing: 2px;
+            margin-bottom: 12px;
+            text-shadow: 4px 4px 0px #222222;
+        }
+
+        .menu-btn {
+            width: min(300px, 85vw);
+            padding: 16px 20px;
+            font-size: 13px;
+            color: #e0e0e0;
+            background: #242424;
+            border: 3px solid #6e6e6e;
+            box-shadow: 0 5px 0 #111111;
+            cursor: pointer;
+            text-transform: uppercase;
+            transition: transform 0.05s, background 0.1s;
+        }
+
+        .menu-btn:hover:not(:disabled) {
+            background: #333333;
+            border-color: #a8a8a8;
+        }
+
+        .menu-btn:active:not(:disabled) {
+            transform: translateY(3px);
+            box-shadow: 0 2px 0 #111111;
+        }
+
+        .menu-btn:disabled {
+            color: #666666;
+            background: #171717;
+            border-color: #3a3a3a;
+            box-shadow: 0 4px 0 #0a0a0a;
+            cursor: not-allowed;
+        }
+
+        .setting-row {
+            width: min(340px, 88vw);
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            font-size: 10px;
+            color: #b8b8b8;
+            margin: 6px 0;
+        }
+
+        .setting-row input[type="range"] {
+            width: 100%;
+            accent-color: #8a8a8a;
+            cursor: pointer;
+        }
+
+        /* LAN PVP Overlay Screens */
+        .lan-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.92);
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 16px;
+            z-index: 50;
+            color: #e0e0e0;
+            padding: 24px;
+            text-align: center;
+        }
+
+        .lan-input {
+            width: min(340px, 88vw);
+            padding: 14px 12px;
+            font-size: 11px;
+            color: #e0e0e0;
+            background: #141414;
+            border: 3px solid #6e6e6e;
+            outline: none;
+            text-align: center;
+            text-transform: uppercase;
+        }
+
+        .lan-input:focus {
+            border-color: #a8a8a8;
+        }
+
+        .lan-code-box {
+            padding: 14px 18px;
+            background: #181818;
+            border: 3px solid #6e6e6e;
+            font-size: 12px;
+            color: #d8d8d8;
+            letter-spacing: 1px;
+            line-height: 1.6;
+        }
+
+        .lan-player-list {
+            width: min(360px, 90vw);
+            max-height: 220px;
+            overflow-y: auto;
+            background: #121212;
+            border: 3px solid #4a4a4a;
+            padding: 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .lan-player-item {
+            padding: 10px;
+            background: #1d1d1d;
+            border: 2px solid #3c3c3c;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 6px;
+            font-size: 11px;
+        }
+
+        .ready-badge {
+            font-size: 9px;
+            color: #6b8e6b; /* Washed green */
+            letter-spacing: 1px;
+        }
+
+        .not-ready-badge {
+            font-size: 9px;
+            color: #666666;
+        }
+
+        /* Stepped Pixel Circle Loader */
+        .pixel-loader {
+            width: 48px;
+            height: 48px;
+            border: 6px solid #2b2b2b;
+            border-top-color: #bdbdbd;
+            border-right-color: #7a7a7a;
+            border-radius: 50%;
+            animation: pixelSpin 0.9s steps(8, end) infinite;
+        }
+
+        @keyframes pixelSpin {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+
+        /* PVP Countdown Overlay */
+        #pvp-countdown-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.78);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            z-index: 60;
+            pointer-events: none;
+            color: #e0e0e0;
+            font-size: clamp(48px, 12vw, 96px);
+            text-shadow: 6px 6px 0px #111111;
+        }
+
+        /* PVP HP HUD */
+        #pvp-hp-hud {
+            position: fixed;
+            bottom: 24px;
+            left: 24px;
+            display: none;
+            flex-direction: column;
+            gap: 8px;
+            z-index: 16;
+            pointer-events: none;
+            color: #e0e0e0;
+            font-size: 11px;
+            text-shadow: 2px 2px 0px #000000;
+        }
+
+        .hp-bar-outer {
+            width: 180px;
+            height: 16px;
+            background: #141414;
+            border: 3px solid #6e6e6e;
+        }
+
+        .hp-bar-inner {
+            height: 100%;
+            width: 100%;
+            background: #6b8e6b;
+            transition: width 0.08s steps(4);
+        }
+
+        /* Over-the-shoulder Crosshair */
+        #crosshair {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            width: 18px;
+            height: 18px;
+            transform: translate(-50%, -50%);
+            pointer-events: none;
+            z-index: 15;
+        }
+
+        #crosshair::before,
+        #crosshair::after {
+            content: '';
+            position: absolute;
+            background: rgba(255, 255, 255, 0.9);
+            box-shadow: 0 0 2px #000000;
+        }
+
+        #crosshair::before {
+            top: 50%;
+            left: 0;
+            width: 100%;
+            height: 2px;
+            transform: translateY(-50%);
+        }
+
+        #crosshair::after {
+            left: 50%;
+            top: 0;
+            width: 2px;
+            height: 100%;
+            transform: translateX(-50%);
+        }
+
+        #lock-hint {
+            position: fixed;
+            bottom: 16px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: #d4d4d4;
+            background: rgba(0, 0, 0, 0.72);
+            border: 2px solid #555555;
+            padding: 8px 14px;
+            font-size: 9px;
+            pointer-events: none;
+            z-index: 15;
+        }
+
+        /* Touch Controls for Mobile */
+        #touch-controls {
+            display: none;
+            position: absolute;
+            bottom: 24px;
+            left: 0;
+            right: 0;
+            padding: 0 24px;
+            justify-content: space-between;
+            align-items: flex-end;
+            pointer-events: none;
+            z-index: 20;
+        }
+
+        @media (pointer: coarse), (max-width: 768px) {
+            #touch-controls {
+                display: flex;
+            }
+        }
+
+        .dpad {
+            display: grid;
+            grid-template-columns: repeat(3, 52px);
+            grid-template-rows: repeat(3, 52px);
+            gap: 6px;
+            pointer-events: auto;
+        }
+
+        .ctrl-btn {
+            background: rgba(40, 40, 40, 0.7);
+            border: 2px solid #888888;
+            border-radius: 6px;
+            color: #ffffff;
+            font-size: 18px;
+            font-weight: bold;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            touch-action: manipulation;
+        }
+
+        .ctrl-btn:active {
+            background: rgba(200, 200, 200, 0.8);
+            color: #000000;
+        }
+
+        .jump-btn {
+            width: 72px;
+            height: 72px;
+            border-radius: 50%;
+            pointer-events: auto;
+        }
+    </style>
+</head>
+<body>
+    <!-- Main Menu -->
+    <div id="main-menu">
+        <div class="menu-title">SKELETON VOID</div>
+        <button class="menu-btn" id="btn-play">Play</button>
+        <button class="menu-btn" id="btn-settings">Settings</button>
+        <button class="menu-btn" id="btn-lan">LAN PVP</button>
+    </div>
+
+    <!-- LAN PVP Mode Select -->
+    <div id="lan-select" class="lan-overlay">
+        <div class="menu-title" style="font-size: clamp(18px, 4vw, 28px);">LAN PVP</div>
+        <button class="menu-btn" id="btn-lan-host">Host</button>
+        <button class="menu-btn" id="btn-lan-join">Join</button>
+        <button class="menu-btn" id="btn-lan-select-back">Back</button>
+    </div>
+
+    <!-- LAN Username Prompt -->
+    <div id="lan-username-panel" class="lan-overlay">
+        <div class="menu-title" style="font-size: clamp(16px, 3.5vw, 24px);">ENTER USERNAME</div>
+        <input class="lan-input" id="lan-username-input" type="text" maxlength="16" placeholder="SKELETON">
+        <div id="lan-username-error" style="font-size: 9px; color: #9e6b6b; min-height: 12px;"></div>
+        <button class="menu-btn" id="btn-lan-username-next">Continue</button>
+        <button class="menu-btn" id="btn-lan-username-back">Back</button>
+    </div>
+
+    <!-- LAN Join 4-Word Code Prompt -->
+    <div id="lan-join-code-panel" class="lan-overlay">
+        <div class="menu-title" style="font-size: clamp(16px, 3.5vw, 24px);">ENTER 4 WORDS</div>
+        <input class="lan-input" id="lan-code-input" type="text" maxlength="48" placeholder="BONE FOG GREY VOID">
+        <div id="lan-code-error" style="font-size: 9px; color: #9e6b6b; min-height: 12px;"></div>
+        <button class="menu-btn" id="btn-lan-join-confirm">Join Lobby</button>
+        <button class="menu-btn" id="btn-lan-join-back">Back</button>
+    </div>
+
+    <!-- LAN Pixel Circle Loading Screen -->
+    <div id="lan-loading-panel" class="lan-overlay">
+        <div class="pixel-loader"></div>
+        <div style="font-size: 11px; color: #b8b8b8; margin-top: 8px;">HOSTING LOBBY...</div>
+    </div>
+
+    <!-- LAN Lobby Screen -->
+    <div id="lan-lobby-panel" class="lan-overlay">
+        <div class="menu-title" style="font-size: clamp(16px, 3.5vw, 24px);">LOBBY</div>
+        <div style="font-size: 9px; color: #8c8c8c;">LOBBY CODE (4 WORDS)</div>
+        <div class="lan-code-box" id="lan-lobby-code">BONE FOG GREY VOID</div>
+        <div class="lan-player-list" id="lan-player-list"></div>
+        <div id="lan-lobby-status" style="font-size: 9px; color: #8c8c8c; min-height: 12px;"></div>
+        <button class="menu-btn" id="btn-lan-ready">Ready Up</button>
+        <button class="menu-btn" id="btn-lan-start" disabled style="display: none;">Start</button>
+        <button class="menu-btn" id="btn-lan-leave">Leave</button>
+    </div>
+
+    <!-- Settings Panel -->
+    <div id="settings-panel">
+        <div class="menu-title" style="font-size: clamp(18px, 4vw, 28px);">SETTINGS</div>
+        <div class="setting-row">
+            <label for="sens-slider">MOUSE SENS: <span id="sens-val">1.0</span></label>
+            <input type="range" id="sens-slider" min="0.4" max="2.5" step="0.1" value="1.0">
+        </div>
+        <div class="setting-row">
+            <label for="fov-slider">BASE FOV: <span id="fov-val">65</span></label>
+            <input type="range" id="fov-slider" min="55" max="90" step="1" value="65">
+        </div>
+        <button class="menu-btn" id="btn-settings-back">Back</button>
+    </div>
+
+    <!-- Minimal HUD -->
+    <div id="ui-overlay" style="display: none;">
+        <div>WASD / ARROWS: Fast Run</div>
+        <div>SPACE: Jump / Double Jump | SHIFT: Dash</div>
+        <div>CLICK: Lock Mouse / Shoot | ESC: Menu</div>
+    </div>
+
+    <!-- PVP Countdown Overlay -->
+    <div id="pvp-countdown-overlay">3</div>
+
+    <!-- PVP HP HUD -->
+    <div id="pvp-hp-hud">
+        <div id="pvp-hp-text">HP: 100 / 100</div>
+        <div class="hp-bar-outer">
+            <div class="hp-bar-inner" id="pvp-hp-fill"></div>
+        </div>
+    </div>
+
+    <!-- Center Crosshair -->
+    <div id="crosshair" style="display: none;"></div>
+    <div id="lock-hint" style="display: none;">Click screen to lock mouse</div>
+
+    <!-- Mobile Touch Controls -->
+    <div id="touch-controls">
+        <div class="dpad">
+            <div></div>
+            <button class="ctrl-btn" id="btn-up" aria-label="Forward">W</button>
+            <div></div>
+            <button class="ctrl-btn" id="btn-left" aria-label="Left">A</button>
+            <button class="ctrl-btn" id="btn-down" aria-label="Backward">S</button>
+            <button class="ctrl-btn" id="btn-right" aria-label="Right">D</button>
+            <div></div>
+            <div></div>
+            <div></div>
+        </div>
+        <button class="ctrl-btn jump-btn" id="btn-jump" aria-label="Jump">JUMP</button>
+    </div>
+
+    <!-- Canvas Container -->
+    <canvas id="game-canvas"></canvas>
+
+    <script>
+        // --- Core Game State & Constants ---
+        let scene, camera, renderer;
+        let skeletonGroup, parts = {};
+        let platforms = [];
+        let particles = [];
+        let arenaGroup = null;
+        let pvpOpponents = [];
+
+        const OBBY_CHUNK_COUNT = 12;
+        const PLATFORM_HEIGHT = 2.0;
+        const ARENA_SIZE = 140;
+        const ARENA_HALF = ARENA_SIZE / 2;
+        const SNAP_FPS = 10;
+
+        let obbyCursor = { x: 0, y: 0, z: -12 };
+        let animTime = 0;
+        let lastFrameTime = performance.now();
+        let shootCooldown = 0;
+        let recoilTimer = 0;
+        let BASE_FOV = 65;
+        let mouseSens = 1.0;
+
+        let gameStarted = false;
+        let isPvpMode = false;
+        let pvpActive = false;
+        let pvpCountdownActive = false;
+        let playerHp = 100;
+
+        const player = {
+            x: 0,
+            y: 0,
+            z: 0,
+            vy: 0,
+            rotationY: Math.PI,
+            speedRun: 19.0,
+            gravity: 22.0,
+            jumpForce: 13.5,
+            isGrounded: true,
+            jumpsLeft: 2,
+            jumpType: 'normal',
+            jumpAnimTime: 0,
+            landTimer: 0,
+            landDuration: 0.34,
+            dashTimer: 0,
+            dashCooldown: 0,
+            dashDirX: 0,
+            dashDirZ: 0
+        };
+
+        const camOrbit = {
+            theta: 0,
+            phi: 0.14,
+            radius: 7.2,
+            offsetRight: 2.0,
+            offsetUp: 3.1,
+            bobTime: 0,
+            roll: 0,
+            shake: 0
+        };
+
+        const keys = {
+            w: false,
+            a: false,
+            s: false,
+            d: false,
+            ArrowUp: false,
+            ArrowDown: false,
+            ArrowLeft: false,
+            ArrowRight: false
+        };
+
+        // --- LAN Lobby State ---
+        const WORD_BANK = [
+            'BONE', 'FOG', 'GREY', 'VOID', 'SKULL', 'DUST', 'ASH', 'DARK',
+            'GRIM', 'COLD', 'DEAD', 'ECHO', 'TUMB', 'RIB', 'JAW', 'STEP',
+            'DASH', 'JUMP', 'FLIP', 'SHOT', 'WALL', 'IRON', 'MOSS', 'TREE'
+        ];
+        let lanMode = null; // 'host' | 'join'
+        let lanUsername = 'SKELETON';
+        let lanLobbyCode = '';
+        let lanPlayers = [];
+
+        // --- PeerJS Networking State ---
+        let peer = null;
+        let hostConn = null;
+        let guestConns = [];
+        let myPeerId = '';
+        let lastPosSync = 0;
+
+        /** Converts a 4-word lobby code into a valid PeerJS ID. */
+        function codeToPeerId(code) {
+            return 'skelvoid-' + code.trim().toLowerCase().replace(/\s+/g, '-');
+        }
+
+        /** Broadcasts a JSON message from host to all connected guests. */
+        function broadcastFromHost(msg) {
+            guestConns.forEach(c => {
+                if (c.open) c.send(msg);
+            });
+        }
+
+        /** Cleans up any active PeerJS session. */
+        function destroyPeer() {
+            guestConns.forEach(c => { try { c.close(); } catch (e) {} });
+            guestConns = [];
+            if (hostConn) { try { hostConn.close(); } catch (e) {} hostConn = null; }
+            if (peer) { try { peer.destroy(); } catch (e) {} peer = null; }
+        }
+
+        /** Syncs opponent skeleton meshes with the current lanPlayers list in PVP mode. */
+        function syncOpponentFromData(id, x, y, z, rotY) {
+            const opp = pvpOpponents.find(o => o.id === id);
+            if (opp && opp.alive) {
+                opp.group.position.set(x, y, z);
+                opp.group.rotation.y = rotY;
+            }
+        }
+
+        /**
+         * Builds the articulated blocky player skeleton with a pistol attached to the right hand.
+         */
+        function buildSkeleton() {
+            skeletonGroup = new THREE.Group();
+            const matBone = new THREE.MeshLambertMaterial({ color: 0xd9d4c7, flatShading: true });
+            const matEye = new THREE.MeshBasicMaterial({ color: 0x050505 });
+            const matGun = new THREE.MeshLambertMaterial({ color: 0x2a2a2a, flatShading: true });
+
+            // Pelvis (root for flips & vertical bob)
+            const pelvis = new THREE.Group();
+            pelvis.position.y = 1.55;
+            const pelvisMesh = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.22, 0.35), matBone);
+            pelvis.add(pelvisMesh);
+            skeletonGroup.add(pelvis);
+
+            // Torso / Ribcage
+            const torso = new THREE.Group();
+            torso.position.y = 0.15;
+            const torsoMesh = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.9, 0.35), matBone);
+            torsoMesh.position.y = 0.45;
+            torso.add(torsoMesh);
+            pelvis.add(torso);
+
+            // Skull / Head
+            const head = new THREE.Group();
+            head.position.y = 0.95;
+            const skull = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.56, 0.56), matBone);
+            skull.position.y = 0.28;
+            head.add(skull);
+            const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 0.06), matEye);
+            eyeL.position.set(-0.13, 0.3, 0.27);
+            const eyeR = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 0.06), matEye);
+            eyeR.position.set(0.13, 0.3, 0.27);
+            head.add(eyeL, eyeR);
+            torso.add(head);
+
+            // Helper for articulated limbs
+            const makeLimb = (x, y, upperLen, lowerLen, thick, isArm) => {
+                const joint1 = new THREE.Group();
+                joint1.position.set(x, y, 0);
+                const upper = new THREE.Mesh(new THREE.BoxGeometry(thick, upperLen, thick), matBone);
+                upper.position.y = -upperLen / 2;
+                joint1.add(upper);
+
+                const joint2 = new THREE.Group();
+                joint2.position.y = -upperLen;
+                const lower = new THREE.Mesh(new THREE.BoxGeometry(thick * 0.9, lowerLen, thick * 0.9), matBone);
+                lower.position.y = -lowerLen / 2;
+                joint2.add(lower);
+                joint1.add(joint2);
+
+                if (isArm) {
+                    return { shoulder: joint1, elbow: joint2 };
+                }
+                return { hip: joint1, knee: joint2 };
+            };
+
+            const leftLeg = makeLimb(-0.22, -0.05, 0.72, 0.72, 0.16, false);
+            const rightLeg = makeLimb(0.22, -0.05, 0.72, 0.72, 0.16, false);
+            pelvis.add(leftLeg.hip, rightLeg.hip);
+
+            const leftArm = makeLimb(-0.44, 0.82, 0.56, 0.56, 0.14, true);
+            const rightArm = makeLimb(0.44, 0.82, 0.56, 0.56, 0.14, true);
+            torso.add(leftArm.shoulder, rightArm.shoulder);
+
+            // Pistol attached to right hand
+            const pistol = new THREE.Group();
+            pistol.position.set(0, -0.58, 0.14);
+            const grip = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.24, 0.12), matGun);
+            grip.position.set(0, -0.04, 0);
+            const barrel = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.12, 0.42), matGun);
+            barrel.position.set(0, 0.1, 0.16);
+            pistol.add(grip, barrel);
+            rightArm.elbow.add(pistol);
+
+            parts = { pelvis, torso, head, leftLeg, rightLeg, leftArm, rightArm, pistol };
+            scene.add(skeletonGroup);
+        }
+
+        /**
+         * Spawns blocky flat-shaded particles at a world position.
+         */
+        function spawnParticles(x, y, z, color, count, speed, lifeScale = 1.0) {
+            const geo = new THREE.BoxGeometry(0.18, 0.18, 0.18);
+            const mat = new THREE.MeshBasicMaterial({ color });
+            for (let i = 0; i < count; i++) {
+                const mesh = new THREE.Mesh(geo, mat);
+                mesh.position.set(x, y, z);
+                scene.add(mesh);
+                particles.push({
+                    mesh,
+                    vx: (Math.random() - 0.5) * speed * 2,
+                    vy: Math.random() * speed * 1.1 + 1.0,
+                    vz: (Math.random() - 0.5) * speed * 2,
+                    life: (0.28 + Math.random() * 0.25) * lifeScale
+                });
+            }
+        }
+
+        function updateParticles(dt) {
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.life -= dt;
+                if (p.life <= 0) {
+                    scene.remove(p.mesh);
+                    particles.splice(i, 1);
+                    continue;
+                }
+                p.vy -= 14 * dt;
+                p.mesh.position.x += p.vx * dt;
+                p.mesh.position.y += p.vy * dt;
+                p.mesh.position.z += p.vz * dt;
+                const s = Math.max(0.05, p.life * 2.2);
+                p.mesh.scale.set(s, s, s);
+            }
+        }
+
+        function triggerJump() {
+            if (!gameStarted || pvpCountdownActive) return;
+            if (player.jumpsLeft <= 0) return;
+
+            player.vy = player.jumpForce;
+            player.isGrounded = false;
+            player.jumpsLeft -= 1;
+            player.jumpAnimTime = 0;
+
+            const tricks = ['backflip', 'frontflip', 'spin', 'normal'];
+            player.jumpType = tricks[Math.floor(Math.random() * tricks.length)];
+
+            spawnParticles(player.x, player.y + 0.1, player.z, 0xc8c8c8, 8, 5.5, 1.1);
+        }
+
+        function triggerDash() {
+            if (!gameStarted || pvpCountdownActive) return;
+            if (player.dashCooldown > 0) return;
+
+            const forwardX = -Math.sin(camOrbit.theta);
+            const forwardZ = -Math.cos(camOrbit.theta);
+            const rightX = Math.cos(camOrbit.theta);
+            const rightZ = -Math.sin(camOrbit.theta);
+
+            let mx = 0, mz = 0;
+            if (keys.w || keys.ArrowUp) mz += 1;
+            if (keys.s || keys.ArrowDown) mz -= 1;
+            if (keys.a || keys.ArrowLeft) mx -= 1;
+            if (keys.d || keys.ArrowRight) mx += 1;
+
+            if (mx === 0 && mz === 0) mz = 1;
+            const len = Math.hypot(mx, mz);
+            mx /= len;
+            mz /= len;
+
+            player.dashDirX = forwardX * mz + rightX * mx;
+            player.dashDirZ = forwardZ * mz + rightZ * mx;
+            player.dashTimer = 0.18;
+            player.dashCooldown = 0.65;
+            camOrbit.shake = Math.max(camOrbit.shake, 0.25);
+            spawnParticles(player.x, player.y + 1.1, player.z, 0xffffff, 14, 9, 1.2);
+        }
+
+        function shootPistol() {
+            if (!gameStarted || pvpCountdownActive || shootCooldown > 0) return;
+            shootCooldown = 0.2;
+            recoilTimer = 0.14;
+            camOrbit.shake = Math.max(camOrbit.shake, 0.16);
+
+            // Muzzle flash particles near skeleton's right hand
+            const forwardX = -Math.sin(camOrbit.theta);
+            const forwardZ = -Math.cos(camOrbit.theta);
+            spawnParticles(
+                player.x + forwardX * 1.4,
+                player.y + 2.1,
+                player.z + forwardZ * 1.4,
+                0xe6c87a, 6, 8, 1.0
+            );
+
+            // Raycast from center crosshair in PVP mode (10 damage per hit)
+            if (isPvpMode && pvpActive && pvpOpponents.length > 0) {
+                const raycaster = new THREE.Raycaster();
+                raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+                for (let i = 0; i < pvpOpponents.length; i++) {
+                    const opp = pvpOpponents[i];
+                    if (!opp.alive) continue;
+                    const hits = raycaster.intersectObjects(opp.hitMeshes, false);
+                    if (hits.length > 0) {
+                        opp.hp = Math.max(0, opp.hp - 10);
+                        spawnParticles(hits[0].point.x, hits[0].point.y, hits[0].point.z, 0xb8b8b8, 10, 7, 1.0);
+                        if (opp.id) {
+                            const hitMsg = { type: 'hit', targetId: opp.id, dmg: 10 };
+                            if (lanMode === 'host') broadcastFromHost(hitMsg);
+                            else if (hostConn && hostConn.open) hostConn.send(hitMsg);
+                        }
+                        if (opp.hp <= 0) {
+                            opp.alive = false;
+                            scene.remove(opp.group);
+                        }
+                        break;
+                    }
+                }
+            }
+        }
+
+        function setKey(e, isDown) {
+            if (e.key === 'Shift' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
+                if (isDown && !e.repeat) triggerDash();
+                return;
+            }
+            if (e.code === 'Space') {
+                if (isDown && !e.repeat) triggerJump();
+                return;
+            }
+            const k = e.key.toLowerCase();
+            if (k in keys) {
+                keys[k] = isDown;
+            }
+            if (e.key in keys) {
+                keys[e.key] = isDown;
+            }
+        }
+
+        function generateFourWordCode() {
+            const picked = [];
+            for (let i = 0; i < 4; i++) {
+                picked.push(WORD_BANK[Math.floor(Math.random() * WORD_BANK.length)]);
+            }
+            return picked.join(' ');
+        }
+
+        function renderLanLobby() {
+            const listEl = document.getElementById('lan-player-list');
+            const startBtn = document.getElementById('btn-lan-start');
+            const readyBtn = document.getElementById('btn-lan-ready');
+            listEl.innerHTML = '';
+
+            lanPlayers.forEach(p => {
+                const row = document.createElement('div');
+                row.className = 'lan-player-item';
+                const nameEl = document.createElement('div');
+                nameEl.textContent = p.isHost ? `${p.name} (HOST)` : p.name;
+                const badge = document.createElement('div');
+                badge.className = p.ready ? 'ready-badge' : 'not-ready-badge';
+                badge.textContent = p.ready ? 'READY' : 'NOT READY';
+                row.append(nameEl, badge);
+                listEl.appendChild(row);
+            });
+
+            const me = lanPlayers.find(p => p.isMe);
+            if (me) {
+                readyBtn.textContent = me.ready ? 'Unready' : 'Ready Up';
+            }
+
+            if (lanMode === 'host') {
+                startBtn.style.display = 'block';
+                const allReady = lanPlayers.length > 0 && lanPlayers.every(p => p.ready);
+                startBtn.disabled = !allReady;
+            } else {
+                startBtn.style.display = 'none';
+            }
+        }
+
+        function setupUiListeners() {
+            const mainMenu = document.getElementById('main-menu');
+            const settingsPanel = document.getElementById('settings-panel');
+            const lanSelect = document.getElementById('lan-select');
+            const lanUsernamePanel = document.getElementById('lan-username-panel');
+            const lanJoinCodePanel = document.getElementById('lan-join-code-panel');
+            const lanLoadingPanel = document.getElementById('lan-loading-panel');
+            const lanLobbyPanel = document.getElementById('lan-lobby-panel');
+            const canvas = document.getElementById('game-canvas');
+
+            document.getElementById('btn-play').addEventListener('click', () => {
+                mainMenu.style.display = 'none';
+                document.getElementById('ui-overlay').style.display = 'block';
+                document.getElementById('crosshair').style.display = 'block';
+                document.getElementById('lock-hint').style.display = 'block';
+                gameStarted = true;
+                isPvpMode = false;
+                if (canvas.requestPointerLock) canvas.requestPointerLock();
+            });
+
+            document.getElementById('btn-settings').addEventListener('click', () => {
+                mainMenu.style.display = 'none';
+                settingsPanel.style.display = 'flex';
+            });
+
+            document.getElementById('btn-settings-back').addEventListener('click', () => {
+                settingsPanel.style.display = 'none';
+                mainMenu.style.display = 'flex';
+            });
+
+            const sensSlider = document.getElementById('sens-slider');
+            const sensVal = document.getElementById('sens-val');
+            sensSlider.addEventListener('input', () => {
+                mouseSens = parseFloat(sensSlider.value);
+                sensVal.textContent = mouseSens.toFixed(1);
+            });
+
+            const fovSlider = document.getElementById('fov-slider');
+            const fovVal = document.getElementById('fov-val');
+            fovSlider.addEventListener('input', () => {
+                BASE_FOV = parseInt(fovSlider.value, 10);
+                fovVal.textContent = String(BASE_FOV);
+                if (camera) {
+                    camera.fov = BASE_FOV;
+                    camera.updateProjectionMatrix();
+                }
+            });
+
+            // LAN PVP Menu flow
+            document.getElementById('btn-lan').addEventListener('click', () => {
+                mainMenu.style.display = 'none';
+                lanSelect.style.display = 'flex';
+            });
+
+            document.getElementById('btn-lan-select-back').addEventListener('click', () => {
+                lanSelect.style.display = 'none';
+                mainMenu.style.display = 'flex';
+            });
+
+            document.getElementById('btn-lan-host').addEventListener('click', () => {
+                lanMode = 'host';
+                lanSelect.style.display = 'none';
+                document.getElementById('lan-username-error').textContent = '';
+                lanUsernamePanel.style.display = 'flex';
+            });
+
+            document.getElementById('btn-lan-join').addEventListener('click', () => {
+                lanMode = 'join';
+                lanSelect.style.display = 'none';
+                document.getElementById('lan-username-error').textContent = '';
+                lanUsernamePanel.style.display = 'flex';
+            });
+
+            document.getElementById('btn-lan-username-back').addEventListener('click', () => {
+                lanUsernamePanel.style.display = 'none';
+                lanSelect.style.display = 'flex';
+            });
+
+            document.getElementById('btn-lan-username-next').addEventListener('click', () => {
+                const raw = document.getElementById('lan-username-input').value.trim().toUpperCase();
+                if (!raw) {
+                    document.getElementById('lan-username-error').textContent = 'ENTER A USERNAME';
+                    return;
+                }
+                lanUsername = raw;
+                lanUsernamePanel.style.display = 'none';
+
+                if (lanMode === 'host') {
+                    destroyPeer();
+                    lanLoadingPanel.style.display = 'flex';
+                    lanLobbyCode = generateFourWordCode();
+                    const peerId = codeToPeerId(lanLobbyCode);
+                    try {
+                        peer = new Peer(peerId);
+
+                        peer.on('open', (id) => {
+                            myPeerId = id;
+                            lanLoadingPanel.style.display = 'none';
+                            document.getElementById('lan-lobby-code').textContent = lanLobbyCode;
+                            lanPlayers = [{ id: myPeerId, name: lanUsername, isHost: true, isMe: true, ready: false }];
+                            renderLanLobby();
+                            lanLobbyPanel.style.display = 'flex';
+                        });
+
+                        peer.on('connection', (conn) => {
+                            guestConns.push(conn);
+                            conn.on('data', (data) => {
+                                if (data.type === 'join') {
+                                    lanPlayers.push({ id: data.id, name: data.name, isHost: false, isMe: false, ready: false });
+                                    renderLanLobby();
+                                    broadcastFromHost({ type: 'lobby', players: lanPlayers.map(({ isMe, ...rest }) => rest) });
+                                } else if (data.type === 'ready') {
+                                    const p = lanPlayers.find(pl => pl.id === data.id);
+                                    if (p) p.ready = data.ready;
+                                    renderLanLobby();
+                                    broadcastFromHost({ type: 'lobby', players: lanPlayers.map(({ isMe, ...rest }) => rest) });
+                                } else if (data.type === 'pos') {
+                                    syncOpponentFromData(data.id, data.x, data.y, data.z, data.rotY);
+                                    broadcastFromHost(data);
+                                } else if (data.type === 'hit') {
+                                    if (data.targetId === myPeerId) {
+                                        playerHp = Math.max(0, playerHp - data.dmg);
+                                        updateHpHud();
+                                    } else {
+                                        const opp = pvpOpponents.find(o => o.id === data.targetId);
+                                        if (opp) {
+                                            opp.hp = Math.max(0, opp.hp - data.dmg);
+                                            if (opp.hp <= 0) { opp.alive = false; scene.remove(opp.group); }
+                                        }
+                                        broadcastFromHost(data);
+                                    }
+                                }
+                            });
+                            conn.on('close', () => {
+                                guestConns = guestConns.filter(c => c !== conn);
+                            });
+                        });
+
+                        peer.on('error', () => {
+                            lanLoadingPanel.style.display = 'none';
+                            document.getElementById('lan-username-error').textContent = 'HOST ERROR, TRY AGAIN';
+                            lanUsernamePanel.style.display = 'flex';
+                        });
+                    } catch (err) {
+                        // Canvas sandbox blocks WebSockets: fall back to local lobby so you can still test PVP
+                        myPeerId = 'local-host';
+                        lanLoadingPanel.style.display = 'none';
+                        document.getElementById('lan-lobby-code').textContent = lanLobbyCode;
+                        document.getElementById('lan-lobby-status').textContent = 'OFFLINE PREVIEW (NO WS)';
+                        lanPlayers = [{ id: myPeerId, name: lanUsername, isHost: true, isMe: true, ready: false }];
+                        renderLanLobby();
+                        lanLobbyPanel.style.display = 'flex';
+                    }
+                } else {
+                    document.getElementById('lan-code-error').textContent = '';
+                    lanJoinCodePanel.style.display = 'flex';
+                }
+            });
+
+            document.getElementById('btn-lan-join-back').addEventListener('click', () => {
+                lanJoinCodePanel.style.display = 'none';
+                lanUsernamePanel.style.display = 'flex';
+            });
+
+            document.getElementById('btn-lan-join-confirm').addEventListener('click', () => {
+                const code = document.getElementById('lan-code-input').value.trim().toUpperCase().replace(/\s+/g, ' ');
+                const words = code ? code.split(' ') : [];
+                if (words.length !== 4) {
+                    document.getElementById('lan-code-error').textContent = 'NEED EXACTLY 4 WORDS';
+                    return;
+                }
+                destroyPeer();
+                lanLobbyCode = words.join(' ');
+                document.getElementById('lan-lobby-code').textContent = lanLobbyCode;
+                lanJoinCodePanel.style.display = 'none';
+                lanLoadingPanel.style.display = 'flex';
+
+                try {
+                    peer = new Peer();
+                    peer.on('open', (id) => {
+                        myPeerId = id;
+                        hostConn = peer.connect(codeToPeerId(lanLobbyCode));
+                        hostConn.on('open', () => {
+                            lanLoadingPanel.style.display = 'none';
+                            hostConn.send({ type: 'join', id: myPeerId, name: lanUsername });
+                            lanLobbyPanel.style.display = 'flex';
+                        });
+                        hostConn.on('data', (data) => {
+                            if (data.type === 'lobby') {
+                                lanPlayers = data.players.map(p => ({ ...p, isMe: p.id === myPeerId }));
+                                renderLanLobby();
+                            } else if (data.type === 'start') {
+                                startLanPvpMatch();
+                            } else if (data.type === 'pos' && data.id !== myPeerId) {
+                                syncOpponentFromData(data.id, data.x, data.y, data.z, data.rotY);
+                            } else if (data.type === 'hit') {
+                                if (data.targetId === myPeerId) {
+                                    playerHp = Math.max(0, playerHp - data.dmg);
+                                    updateHpHud();
+                                } else {
+                                    const opp = pvpOpponents.find(o => o.id === data.targetId);
+                                    if (opp) {
+                                        opp.hp = Math.max(0, opp.hp - data.dmg);
+                                        if (opp.hp <= 0) { opp.alive = false; scene.remove(opp.group); }
+                                    }
+                                }
+                            }
+                        });
+                        hostConn.on('error', () => {
+                            lanLoadingPanel.style.display = 'none';
+                            document.getElementById('lan-code-error').textContent = 'COULD NOT JOIN LOBBY';
+                            lanJoinCodePanel.style.display = 'flex';
+                        });
+                    });
+                } catch (err) {
+                    // Canvas sandbox blocks WebSockets: inform user and return to code prompt
+                    lanLoadingPanel.style.display = 'none';
+                    document.getElementById('lan-code-error').textContent = 'WS BLOCKED IN PREVIEW';
+                    lanJoinCodePanel.style.display = 'flex';
+                }
+            });
+
+            document.getElementById('btn-lan-start').addEventListener('click', () => {
+                if (lanMode === 'host' && lanPlayers.every(p => p.ready)) {
+                    broadcastFromHost({ type: 'start' });
+                    startLanPvpMatch();
+                }
+            });
+
+            document.getElementById('btn-lan-leave').addEventListener('click', () => {
+                destroyPeer();
+                lanLobbyPanel.style.display = 'none';
+                mainMenu.style.display = 'flex';
+            });
+
+            // Mobile touch controls
+            const bindTouch = (id, key) => {
+                const el = document.getElementById(id);
+                if (!el) return;
+                el.addEventListener('touchstart', (e) => { e.preventDefault(); keys[key] = true; });
+                el.addEventListener('touchend', (e) => { e.preventDefault(); keys[key] = false; });
+                el.addEventListener('mousedown', () => { keys[key] = true; });
+                el.addEventListener('mouseup', () => { keys[key] = false; });
+                el.addEventListener('mouseleave', () => { keys[key] = false; });
+            };
+            bindTouch('btn-up', 'w');
+            bindTouch('btn-down', 's');
+            bindTouch('btn-left', 'a');
+            bindTouch('btn-right', 'd');
+            const jumpBtn = document.getElementById('btn-jump');
+            if (jumpBtn) {
+                jumpBtn.addEventListener('touchstart', (e) => { e.preventDefault(); triggerJump(); });
+                jumpBtn.addEventListener('mousedown', () => triggerJump());
+            }
+        }
+
+        /**
+         * Initializes the Three.js scene, lighting, harsh black fog, skeleton, obby, and controls.
+         */
+        function init() {
+            const canvas = document.getElementById('game-canvas');
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x000000);
+            scene.fog = new THREE.Fog(0x000000, 14, 56);
+
+            camera = new THREE.PerspectiveCamera(BASE_FOV, window.innerWidth / window.innerHeight, 0.1, 500);
+            renderer = new THREE.WebGLRenderer({ canvas, antialias: false });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+
+            // Harsh, non-smooth lighting
+            const ambient = new THREE.AmbientLight(0x282828, 0.9);
+            scene.add(ambient);
+
+            const dirLight = new THREE.DirectionalLight(0xffffff, 1.35);
+            dirLight.position.set(22, 48, 28);
+            scene.add(dirLight);
+
+            buildSkeleton();
+            initObby();
+            setupUiListeners();
+
+            window.addEventListener('keydown', (e) => setKey(e, true));
+            window.addEventListener('keyup', (e) => setKey(e, false));
+
+            window.addEventListener('resize', () => {
+                camera.aspect = window.innerWidth / window.innerHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+            });
+
+            canvas.addEventListener('mousedown', () => {
+                if (!gameStarted) return;
+                if (document.pointerLockElement !== canvas) {
+                    if (canvas.requestPointerLock) canvas.requestPointerLock();
+                } else {
+                    shootPistol();
+                }
+            });
+
+            document.addEventListener('pointerlockchange', () => {
+                const locked = document.pointerLockElement === canvas;
+                const hint = document.getElementById('lock-hint');
+                if (hint) hint.style.display = (gameStarted && !locked) ? 'block' : 'none';
+            });
+
+            document.addEventListener('mousemove', (e) => {
+                if (document.pointerLockElement !== canvas) return;
+                const s = 0.0022 * mouseSens;
+                camOrbit.theta -= e.movementX * s;
+                camOrbit.phi = Math.max(-0.55, Math.min(0.85, camOrbit.phi + e.movementY * s));
+            });
+
+            lastFrameTime = performance.now();
+            animate(lastFrameTime);
+        }
+
+        /**
+         * Creates a single flat-shaded dark grey obby platform and adds it to the scene.
+         */
+        function addPlatform(x, y, z, w, d) {
+            const geo = new THREE.BoxGeometry(w, PLATFORM_HEIGHT, d);
+            const mat = new THREE.MeshLambertMaterial({
+                color: 0x3b3b3b,
+                flatShading: true
+            });
+            const mesh = new THREE.Mesh(geo, mat);
+            mesh.position.set(x, y - PLATFORM_HEIGHT / 2, z);
+            scene.add(mesh);
+            platforms.push({ mesh, x, y, z, w, d, h: PLATFORM_HEIGHT });
+        }
+
+        /**
+         * Generates the next big, spaced-out obby platform ahead of the cursor.
+         */
+        function generateNextPlatform() {
+            const w = 8 + Math.random() * 6;
+            const d = 8 + Math.random() * 6;
+            const gapZ = 14 + Math.random() * 8;
+            const offsetX = (Math.random() - 0.5) * 14;
+            const deltaY = (Math.random() - 0.5) * 4;
+
+            obbyCursor.z -= gapZ;
+            obbyCursor.x = Math.max(-24, Math.min(24, obbyCursor.x + offsetX));
+            obbyCursor.y = Math.max(-10, Math.min(12, obbyCursor.y + deltaY));
+
+            addPlatform(obbyCursor.x, obbyCursor.y, obbyCursor.z, w, d);
+        }
+
+        /**
+         * Clears old platforms, spawns the starting platform, resets the player,
+         * and generates the initial chunk of endless obby platforms.
+         */
+        function initObby() {
+            platforms.forEach(p => scene.remove(p.mesh));
+            platforms = [];
+
+            // Reset player on the 14x14 starting platform
+            player.x = 0;
+            player.y = 0;
+            player.z = 0;
+            player.vy = 0;
+            player.isGrounded = true;
+            player.jumpsLeft = 2;
+
+            addPlatform(0, 0, 0, 14, 14);
+            obbyCursor = { x: 0, y: 0, z: -12 };
+
+            for (let i = 0; i < OBBY_CHUNK_COUNT; i++) {
+                generateNextPlatform();
+            }
+        }
+
+        /**
+         * Updates endless obby generation and removes platforms far behind the player.
+         */
+        function updateObby() {
+            if (isPvpMode) return;
+            while (obbyCursor.z > player.z - 160) {
+                generateNextPlatform();
+            }
+            while (platforms.length > OBBY_CHUNK_COUNT + 8 && platforms[0].z > player.z + 60) {
+                const old = platforms.shift();
+                scene.remove(old.mesh);
+            }
+        }
+
+        /**
+         * Builds a simple blocky opponent skeleton mesh for the PVP arena.
+         */
+        function createOpponentSkeleton(x, z, rotY) {
+            const g = new THREE.Group();
+            const hitMeshes = [];
+            const matBone = new THREE.MeshLambertMaterial({ color: 0xd9d4c7, flatShading: true });
+            const matEye = new THREE.MeshBasicMaterial({ color: 0x050505 });
+
+            const addPart = (w, h, d, px, py, pz, mat = matBone) => {
+                const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+                m.position.set(px, py, pz);
+                g.add(m);
+                if (mat === matBone) hitMeshes.push(m);
+                return m;
+            };
+
+            addPart(0.65, 0.22, 0.35, 0, 1.55, 0); // Pelvis
+            addPart(0.55, 0.9, 0.35, 0, 2.15, 0);  // Torso
+            addPart(0.56, 0.56, 0.56, 0, 2.95, 0); // Skull
+            addPart(0.14, 0.14, 0.06, -0.13, 2.95, 0.27, matEye);
+            addPart(0.14, 0.14, 0.06, 0.13, 2.95, 0.27, matEye);
+            addPart(0.16, 1.4, 0.16, -0.22, 0.72, 0); // Left leg
+            addPart(0.16, 1.4, 0.16, 0.22, 0.72, 0);  // Right leg
+            addPart(0.14, 1.2, 0.14, -0.52, 2.05, 0); // Left arm
+            addPart(0.14, 1.2, 0.14, 0.52, 2.05, 0);  // Right arm
+
+            g.position.set(x, 0, z);
+            g.rotation.y = rotY;
+            scene.add(g);
+            return { group: g, hitMeshes, hp: 100, alive: true };
+        }
+
+        /**
+         * Builds the big green PVP arena with grass shards, trees, and endlessly tall walls.
+         */
+        function buildPvpArena() {
+            if (arenaGroup) {
+                scene.remove(arenaGroup);
+            }
+            arenaGroup = new THREE.Group();
+
+            // Big green flat-shaded ground
+            const groundGeo = new THREE.PlaneGeometry(ARENA_SIZE, ARENA_SIZE);
+            const groundMat = new THREE.MeshLambertMaterial({ color: 0x3f5e36, flatShading: true });
+            const ground = new THREE.Mesh(groundGeo, groundMat);
+            ground.rotation.x = -Math.PI / 2;
+            arenaGroup.add(ground);
+
+            // Client-side grass shards (instanced for fast performance)
+            const shardCount = 900;
+            const shardGeo = new THREE.BoxGeometry(0.16, 0.65, 0.16);
+            const shardMat = new THREE.MeshLambertMaterial({ color: 0x4f7543, flatShading: true });
+            const grassShards = new THREE.InstancedMesh(shardGeo, shardMat, shardCount);
+            const dummy = new THREE.Object3D();
+            for (let i = 0; i < shardCount; i++) {
+                const gx = (Math.random() - 0.5) * (ARENA_SIZE - 4);
+                const gz = (Math.random() - 0.5) * (ARENA_SIZE - 4);
+                const gh = 0.6 + Math.random() * 1.1;
+                dummy.position.set(gx, (0.65 * gh) / 2, gz);
+                dummy.rotation.set(
+                    (Math.random() - 0.5) * 0.25,
+                    Math.random() * Math.PI * 2,
+                    (Math.random() - 0.5) * 0.25
+                );
+                dummy.scale.set(1, gh, 1);
+                dummy.updateMatrix();
+                grassShards.setMatrixAt(i, dummy.matrix);
+            }
+            arenaGroup.add(grassShards);
+
+            // Flat-shaded trees scattered around the arena
+            const trunkMat = new THREE.MeshLambertMaterial({ color: 0x4a3b2c, flatShading: true });
+            const leafMat = new THREE.MeshLambertMaterial({ color: 0x2f4a2a, flatShading: true });
+            for (let i = 0; i < 26; i++) {
+                const tx = (Math.random() - 0.5) * (ARENA_SIZE - 18);
+                const tz = (Math.random() - 0.5) * (ARENA_SIZE - 18);
+                // Keep center spawn ring clear
+                if (Math.hypot(tx, tz) < 16) continue;
+                const tree = new THREE.Group();
+                const trunkH = 4 + Math.random() * 3;
+                const trunk = new THREE.Mesh(new THREE.BoxGeometry(1.1, trunkH, 1.1), trunkMat);
+                trunk.position.y = trunkH / 2;
+                const crown1 = new THREE.Mesh(new THREE.BoxGeometry(4.4, 3.2, 4.4), leafMat);
+                crown1.position.y = trunkH + 1.4;
+                const crown2 = new THREE.Mesh(new THREE.BoxGeometry(2.8, 2.2, 2.8), leafMat);
+                crown2.position.y = trunkH + 3.6;
+                tree.add(trunk, crown1, crown2);
+                tree.position.set(tx, 0, tz);
+                arenaGroup.add(tree);
+            }
+
+            // Endlessly tall perimeter walls (height 400 so they disappear into the fog)
+            const wallHeight = 400;
+            const wallMat = new THREE.MeshLambertMaterial({ color: 0x262626, flatShading: true });
+            const wallNSGeo = new THREE.BoxGeometry(ARENA_SIZE + 4, wallHeight, 2);
+            const wallEWGeo = new THREE.BoxGeometry(2, wallHeight, ARENA_SIZE + 4);
+
+            const wallN = new THREE.Mesh(wallNSGeo, wallMat);
+            wallN.position.set(0, wallHeight / 2, -ARENA_HALF - 1);
+            const wallS = new THREE.Mesh(wallNSGeo, wallMat);
+            wallS.position.set(0, wallHeight / 2, ARENA_HALF + 1);
+            const wallE = new THREE.Mesh(wallEWGeo, wallMat);
+            wallE.position.set(ARENA_HALF + 1, wallHeight / 2, 0);
+            const wallW = new THREE.Mesh(wallEWGeo, wallMat);
+            wallW.position.set(-ARENA_HALF - 1, wallHeight / 2, 0);
+
+            arenaGroup.add(wallN, wallS, wallE, wallW);
+            scene.add(arenaGroup);
+        }
+
+        function updateHpHud() {
+            const text = document.getElementById('pvp-hp-text');
+            const fill = document.getElementById('pvp-hp-fill');
+            if (text) text.textContent = `HP: ${playerHp} / 100`;
+            if (fill) fill.style.width = `${Math.max(0, playerHp)}%`;
+        }
+
+        /**
+         * Launches the LAN PVP Arena match with a darkened 3-2-1 countdown.
+         */
+        function startLanPvpMatch() {
+            isPvpMode = true;
+            pvpActive = false;
+            pvpCountdownActive = true;
+            gameStarted = true;
+            playerHp = 100;
+            updateHpHud();
+
+            // Clear obby platforms
+            platforms.forEach(p => scene.remove(p.mesh));
+            platforms = [];
+
+            // Remove old opponents
+            pvpOpponents.forEach(o => scene.remove(o.group));
+            pvpOpponents = [];
+
+            // Hide menus & show game HUD
+            document.getElementById('lan-lobby-panel').style.display = 'none';
+            document.getElementById('main-menu').style.display = 'none';
+            document.getElementById('ui-overlay').style.display = 'block';
+            document.getElementById('crosshair').style.display = 'block';
+            document.getElementById('pvp-hp-hud').style.display = 'flex';
+            document.getElementById('lock-hint').style.display = 'block';
+
+            // Build green arena with taller fog distance so arena feels big
+            scene.fog = new THREE.Fog(0x000000, 18, 95);
+            buildPvpArena();
+
+            // Set player starting position on the south side facing center
+            player.x = 0;
+            player.y = 0;
+            player.z = 38;
+            player.vy = 0;
+            player.isGrounded = true;
+            player.jumpsLeft = 2;
+            camOrbit.theta = 0;
+
+            // Spawn opponent skeletons in starting positions around the arena
+            const spawnOffsets = [
+                { x: 0, z: -38, rot: 0 },
+                { x: -32, z: -18, rot: Math.PI / 3 },
+                { x: 32, z: -18, rot: -Math.PI / 3 }
+            ];
+            const remotePlayers = lanPlayers.filter(p => !p.isMe);
+            if (remotePlayers.length > 0) {
+                remotePlayers.forEach((rp, idx) => {
+                    const s = spawnOffsets[idx % spawnOffsets.length];
+                    const opp = createOpponentSkeleton(s.x, s.z, s.rot);
+                    opp.id = rp.id;
+                    pvpOpponents.push(opp);
+                });
+            } else {
+                spawnOffsets.forEach((s) => {
+                    const opp = createOpponentSkeleton(s.x, s.z, s.rot);
+                    opp.id = null;
+                    pvpOpponents.push(opp);
+                });
+            }
+
+            // Darken screen and run 3-2-1 pixel countdown
+            const overlay = document.getElementById('pvp-countdown-overlay');
+            let count = 3;
+            overlay.textContent = String(count);
+            overlay.style.display = 'flex';
+            const timer = setInterval(() => {
+                count -= 1;
+                if (count > 0) {
+                    overlay.textContent = String(count);
+                } else {
+                    clearInterval(timer);
+                    overlay.style.display = 'none';
+                    pvpCountdownActive = false;
+                    pvpActive = true;
+                    const canvas = document.getElementById('game-canvas');
+                    if (canvas && canvas.requestPointerLock) canvas.requestPointerLock();
+                }
+            }, 900);
+        }
+
+        /**
+         * Snappy, stepped animation helper.
+         * Quantizes a continuous value into discrete steps for a crisp, stop-motion feel.
+         */
+        function snap(val, steps = 4) {
+            return Math.round(val * steps) / steps;
+        }
+
+        /**
+         * Updates the skeleton's pose using snappy, stepped keyframes.
+         */
+        function updateSkeletonAnimation(isMoving, isRunning, isGrounded, dt) {
+            // Advance animation time
+            const rate = isRunning ? 16.0 : (isMoving ? 10.0 : 2.8);
+            animTime += dt * rate;
+
+            // Quantize time to create snappy, non-interpolated poses
+            const steppedTime = Math.floor(animTime * (SNAP_FPS / Math.PI)) / (SNAP_FPS / Math.PI);
+
+            if (!isGrounded) {
+                player.jumpAnimTime += dt;
+                // Quantize jump time for snappy stop-motion flips & spins
+                const stepJumpT = Math.floor(player.jumpAnimTime * 14) / 14;
+                const progress = Math.min(1, stepJumpT / 0.72); // Approx airtime
+                // Tuck tightly mid-air, untuck sharply right before landing
+                const isTucked = progress > 0.12 && progress < 0.85;
+
+                // Reset pelvis rotation before applying jump trick
+                parts.pelvis.rotation.set(0, 0, 0);
+
+                if (player.jumpType === 'backflip') {
+                    // Snappy tucked backflip with dramatic untuck
+                    parts.pelvis.rotation.x = -progress * Math.PI * 2;
+                    parts.pelvis.position.y = isTucked ? 1.7 : 1.55;
+                    parts.torso.rotation.x = isTucked ? -0.45 : 0.15;
+                    parts.torso.rotation.y = 0;
+                    parts.torso.rotation.z = 0;
+                    parts.head.rotation.x = isTucked ? -0.45 : 0.1;
+                    parts.head.rotation.y = 0;
+
+                    parts.leftLeg.hip.rotation.x = isTucked ? -1.65 : -0.3;
+                    parts.leftLeg.knee.rotation.x = isTucked ? 2.0 : 0.4;
+                    parts.rightLeg.hip.rotation.x = isTucked ? -1.65 : -0.3;
+                    parts.rightLeg.knee.rotation.x = isTucked ? 2.0 : 0.4;
+
+                    parts.leftArm.shoulder.rotation.x = isTucked ? -1.5 : -0.4;
+                    parts.leftArm.shoulder.rotation.z = isTucked ? -0.15 : -0.35;
+                    parts.leftArm.elbow.rotation.x = isTucked ? -1.35 : -0.3;
+                    parts.rightArm.shoulder.rotation.x = isTucked ? -1.5 : -0.4;
+                    parts.rightArm.shoulder.rotation.z = isTucked ? 0.15 : 0.35;
+                    parts.rightArm.elbow.rotation.x = isTucked ? -1.35 : -0.3;
+                } else if (player.jumpType === 'frontflip') {
+                    // Snappy tucked frontflip with dramatic untuck
+                    parts.pelvis.rotation.x = progress * Math.PI * 2;
+                    parts.pelvis.position.y = isTucked ? 1.7 : 1.55;
+                    parts.torso.rotation.x = isTucked ? 0.65 : 0.1;
+                    parts.torso.rotation.y = 0;
+                    parts.torso.rotation.z = 0;
+                    parts.head.rotation.x = isTucked ? 0.55 : -0.1;
+                    parts.head.rotation.y = 0;
+
+                    parts.leftLeg.hip.rotation.x = isTucked ? -1.55 : -0.25;
+                    parts.leftLeg.knee.rotation.x = isTucked ? 2.1 : 0.35;
+                    parts.rightLeg.hip.rotation.x = isTucked ? -1.55 : -0.25;
+                    parts.rightLeg.knee.rotation.x = isTucked ? 2.1 : 0.35;
+
+                    parts.leftArm.shoulder.rotation.x = isTucked ? -0.5 : -0.2;
+                    parts.leftArm.shoulder.rotation.z = isTucked ? -0.1 : -0.4;
+                    parts.leftArm.elbow.rotation.x = isTucked ? -1.75 : -0.3;
+                    parts.rightArm.shoulder.rotation.x = isTucked ? -0.5 : -0.2;
+                    parts.rightArm.shoulder.rotation.z = isTucked ? 0.1 : 0.4;
+                    parts.rightArm.elbow.rotation.x = isTucked ? -1.75 : -0.3;
+                } else if (player.jumpType === 'spin') {
+                    // Snappy 360 spin jump with flared arms
+                    parts.pelvis.rotation.y = progress * Math.PI * 2;
+                    parts.pelvis.position.y = 1.65;
+                    parts.torso.rotation.x = 0.15;
+                    parts.torso.rotation.y = 0;
+                    parts.torso.rotation.z = 0;
+                    parts.head.rotation.x = -0.12;
+                    parts.head.rotation.y = 0;
+
+                    parts.leftLeg.hip.rotation.x = -0.65;
+                    parts.leftLeg.knee.rotation.x = 1.25;
+                    parts.rightLeg.hip.rotation.x = 0.4;
+                    parts.rightLeg.knee.rotation.x = 1.0;
+
+                    parts.leftArm.shoulder.rotation.x = -0.25;
+                    parts.leftArm.shoulder.rotation.z = -1.35;
+                    parts.leftArm.elbow.rotation.x = -0.35;
+                    parts.rightArm.shoulder.rotation.x = -0.25;
+                    parts.rightArm.shoulder.rotation.z = 1.35;
+                    parts.rightArm.elbow.rotation.x = -0.35;
+                } else {
+                    // Normal jump: upward reach rising, downward brace falling
+                    const isRising = player.vy > 0;
+                    parts.pelvis.position.y = 1.6;
+                    parts.torso.rotation.x = isRising ? -0.15 : 0.25;
+                    parts.torso.rotation.y = 0;
+                    parts.torso.rotation.z = 0;
+                    parts.head.rotation.x = isRising ? -0.2 : 0.15;
+                    parts.head.rotation.y = 0;
+
+                    parts.leftLeg.hip.rotation.x = isRising ? -0.45 : -0.75;
+                    parts.leftLeg.knee.rotation.x = isRising ? 0.85 : 0.55;
+                    parts.rightLeg.hip.rotation.x = isRising ? 0.25 : -0.35;
+                    parts.rightLeg.knee.rotation.x = isRising ? 0.65 : 0.95;
+
+                    parts.leftArm.shoulder.rotation.x = isRising ? -2.4 : -0.6;
+                    parts.leftArm.shoulder.rotation.z = -0.35;
+                    parts.leftArm.elbow.rotation.x = -0.4;
+                    parts.rightArm.shoulder.rotation.x = isRising ? -2.4 : -0.6;
+                    parts.rightArm.shoulder.rotation.z = 0.35;
+                    parts.rightArm.elbow.rotation.x = -0.4;
+                }
+                return;
+            }
+
+            // Snappy landing roll animation
+            if (player.landTimer > 0) {
+                player.landTimer = Math.max(0, player.landTimer - dt);
+                const progress = 1 - (player.landTimer / player.landDuration);
+                const stepRoll = Math.floor(progress * 6) / 6;
+
+                parts.pelvis.position.y = 1.05;
+                parts.pelvis.rotation.x = stepRoll * Math.PI * 2;
+                parts.torso.rotation.x = 0.65;
+                parts.torso.rotation.y = 0;
+                parts.torso.rotation.z = 0;
+                parts.head.rotation.x = 0.5;
+                parts.head.rotation.y = 0;
+
+                parts.leftLeg.hip.rotation.x = -1.45;
+                parts.leftLeg.knee.rotation.x = 2.0;
+                parts.rightLeg.hip.rotation.x = -1.45;
+                parts.rightLeg.knee.rotation.x = 2.0;
+
+                parts.leftArm.shoulder.rotation.x = -0.6;
+                parts.leftArm.shoulder.rotation.z = -0.2;
+                parts.leftArm.elbow.rotation.x = -1.5;
+                parts.rightArm.shoulder.rotation.x = -0.6;
+                parts.rightArm.shoulder.rotation.z = 0.2;
+                parts.rightArm.elbow.rotation.x = -1.5;
+                return;
+            }
+
+            // Ensure pelvis & arm Z rotations reset cleanly when grounded
+            parts.pelvis.rotation.set(0, 0, 0);
+            parts.leftArm.shoulder.rotation.z = 0;
+            parts.rightArm.shoulder.rotation.z = 0;
+
+            // Snappy landing impact squash
+            if (player.landTimer > 0) {
+                player.landTimer = Math.max(0, player.landTimer - dt);
+                parts.pelvis.position.y = 1.22;
+                parts.torso.rotation.x = 0.48;
+                parts.torso.rotation.y = 0;
+                parts.torso.rotation.z = 0;
+                parts.head.rotation.x = -0.22;
+                parts.head.rotation.y = 0;
+
+                parts.leftLeg.hip.rotation.x = -0.75;
+                parts.leftLeg.knee.rotation.x = 1.45;
+                parts.rightLeg.hip.rotation.x = -0.75;
+                parts.rightLeg.knee.rotation.x = 1.45;
+
+                parts.leftArm.shoulder.rotation.x = -0.35;
+                parts.leftArm.shoulder.rotation.z = -0.45;
+                parts.leftArm.elbow.rotation.x = -0.9;
+                parts.rightArm.shoulder.rotation.x = -0.35;
+                parts.rightArm.shoulder.rotation.z = 0.45;
+                parts.rightArm.elbow.rotation.x = -0.9;
+                return;
+            }
+
+            if (isMoving) {
+                // Crisp, quantized walk/run cycle with snappy counter-twist & arm flare
+                const s = snap(Math.sin(steppedTime), 2);
+                const c = snap(Math.cos(steppedTime), 2);
+                const amp = isRunning ? 1.3 : 0.85;
+
+                // Snappy vertical bob & hip twist
+                parts.pelvis.position.y = 1.55 + Math.abs(c) * (isRunning ? 0.22 : 0.11);
+                parts.pelvis.rotation.y = -s * (isRunning ? 0.28 : 0.14);
+                parts.pelvis.rotation.z = -s * (isRunning ? 0.08 : 0.04);
+                parts.torso.rotation.x = isRunning ? 0.38 : 0.12;
+                parts.torso.rotation.y = s * (isRunning ? 0.32 : 0.16);
+                parts.torso.rotation.z = s * (isRunning ? 0.12 : 0.06);
+                parts.head.rotation.x = isRunning ? -0.24 : -0.05;
+                parts.head.rotation.y = -s * 0.2;
+
+                // Legs snap back and forth with sharper knee bends
+                parts.leftLeg.hip.rotation.x = s * amp;
+                parts.leftLeg.knee.rotation.x = s < 0 ? Math.abs(s) * 1.35 : 0.2;
+
+                parts.rightLeg.hip.rotation.x = -s * amp;
+                parts.rightLeg.knee.rotation.x = -s < 0 ? Math.abs(s) * 1.35 : 0.2;
+
+                // Arms swing opposite to legs with slight outward flare
+                parts.leftArm.shoulder.rotation.x = -s * amp * 1.0;
+                parts.leftArm.shoulder.rotation.z = isRunning ? -0.22 : -0.08;
+                parts.leftArm.elbow.rotation.x = isRunning ? -1.4 : -0.55;
+
+                parts.rightArm.shoulder.rotation.x = s * amp * 1.0;
+                parts.rightArm.shoulder.rotation.z = isRunning ? 0.22 : 0.08;
+                parts.rightArm.elbow.rotation.x = isRunning ? -1.4 : -0.55;
+            } else {
+                // Snappy idle pose with stiff breathing & occasional skeletal head twitch
+                const breath = snap(Math.sin(steppedTime), 1);
+                parts.pelvis.position.y = 1.55 + breath * 0.035;
+                parts.torso.rotation.x = breath * 0.06;
+                parts.torso.rotation.y = 0;
+                parts.torso.rotation.z = 0;
+
+                // Occasional snappy head tilt/turn
+                const twitchWave = Math.sin(steppedTime * 0.8);
+                parts.head.rotation.y = twitchWave > 0.8 ? 0.32 : (twitchWave < -0.88 ? -0.28 : 0);
+                parts.head.rotation.z = twitchWave > 0.85 ? 0.14 : 0;
+                parts.head.rotation.x = -breath * 0.05;
+
+                parts.leftLeg.hip.rotation.x = 0;
+                parts.leftLeg.knee.rotation.x = 0;
+                parts.rightLeg.hip.rotation.x = 0;
+                parts.rightLeg.knee.rotation.x = 0;
+
+                parts.leftArm.shoulder.rotation.x = 0.06 + breath * 0.04;
+                parts.leftArm.shoulder.rotation.z = -0.06;
+                parts.leftArm.elbow.rotation.x = -0.22;
+                parts.rightArm.shoulder.rotation.x = 0.06 + breath * 0.04;
+                parts.rightArm.shoulder.rotation.z = 0.06;
+                parts.rightArm.elbow.rotation.x = -0.22;
+            }
+
+            // Aim pistol forward when grounded with snappy recoil
+            if (isGrounded) {
+                parts.rightArm.shoulder.rotation.x = -1.45 - (recoilTimer > 0 ? 0.35 : 0);
+                parts.rightArm.shoulder.rotation.z = 0.05;
+                parts.rightArm.elbow.rotation.x = -0.15;
+            }
+        }
+
+        /**
+         * Main game loop.
+         */
+        function animate(now) {
+            requestAnimationFrame(animate);
+
+            const dt = Math.min(0.05, (now - lastFrameTime) / 1000);
+            lastFrameTime = now;
+
+            if (shootCooldown > 0) shootCooldown = Math.max(0, shootCooldown - dt);
+            if (recoilTimer > 0) recoilTimer = Math.max(0, recoilTimer - dt);
+            if (player.dashCooldown > 0) player.dashCooldown = Math.max(0, player.dashCooldown - dt);
+
+            // Movement vector relative to camera yaw (locked during PVP countdown)
+            let moveZ = 0;
+            let moveX = 0;
+            if (!pvpCountdownActive) {
+                if (keys.w || keys.ArrowUp) moveZ += 1;
+                if (keys.s || keys.ArrowDown) moveZ -= 1;
+                if (keys.a || keys.ArrowLeft) moveX -= 1;
+                if (keys.d || keys.ArrowRight) moveX += 1;
+            }
+
+            const isMoving = moveX !== 0 || moveZ !== 0;
+            const isRunning = isMoving;
+            const speed = player.speedRun;
+            let currentSpeed = 0;
+
+            if (pvpCountdownActive) {
+                player.dashTimer = 0;
+            } else if (player.dashTimer > 0) {
+                player.dashTimer = Math.max(0, player.dashTimer - dt);
+                const dashSpeed = 48.0;
+                currentSpeed = dashSpeed;
+                player.x += player.dashDirX * dashSpeed * dt;
+                player.z += player.dashDirZ * dashSpeed * dt;
+                if (Math.random() < 0.8) {
+                    spawnParticles(player.x, player.y + 1.0, player.z, 0x999999, 1, 3, 0.8);
+                }
+            } else if (isMoving) {
+                currentSpeed = speed;
+                const len = Math.hypot(moveX, moveZ);
+                moveX /= len;
+                moveZ /= len;
+
+                // Camera-relative directions
+                const forwardX = -Math.sin(camOrbit.theta);
+                const forwardZ = -Math.cos(camOrbit.theta);
+                const rightX = Math.cos(camOrbit.theta);
+                const rightZ = -Math.sin(camOrbit.theta);
+
+                const worldX = forwardX * moveZ + rightX * moveX;
+                const worldZ = forwardZ * moveZ + rightZ * moveX;
+
+                player.x += worldX * speed * dt;
+                player.z += worldZ * speed * dt;
+
+                // Subtle running footstep dust particles
+                if (player.isGrounded && Math.random() < 0.35) {
+                    spawnParticles(player.x, player.y + 0.08, player.z, 0x777777, 1, 2.5, 0.9);
+                }
+            }
+
+            // Ambient floating void particles around player
+            if (Math.random() < 0.3) {
+                spawnParticles(
+                    player.x + (Math.random() - 0.5) * 32,
+                    player.y + (Math.random() - 0.5) * 14,
+                    player.z + (Math.random() - 0.5) * 32,
+                    0x555555, 1, 1.2, 0.5
+                );
+            }
+
+            // Dynamic FOV scaled by current movement speed
+            const targetFov = BASE_FOV + (currentSpeed / 48.0) * 32;
+            if (Math.abs(camera.fov - targetFov) > 0.05) {
+                camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 10);
+                camera.updateProjectionMatrix();
+            }
+
+            // Skeleton faces aim direction (over-the-shoulder shooter feel)
+            player.rotationY = camOrbit.theta + Math.PI;
+
+            // Side-wall & underside collision against platforms so player cannot phase through
+            const pRadius = 0.45;
+            const pHeight = 2.9;
+            for (let i = 0; i < platforms.length; i++) {
+                const p = platforms[i];
+                const halfW = p.w / 2 + pRadius;
+                const halfD = p.d / 2 + pRadius;
+                const top = p.y;
+                const bottom = p.y - p.h;
+
+                // Vertical overlap (strictly below the top surface so standing on top isn't blocked)
+                if (player.y < top - 0.15 && player.y + pHeight > bottom) {
+                    const dx = player.x - p.x;
+                    const dz = player.z - p.z;
+                    if (Math.abs(dx) < halfW && Math.abs(dz) < halfD) {
+                        const overlapX = halfW - Math.abs(dx);
+                        const overlapZ = halfD - Math.abs(dz);
+                        if (overlapX < overlapZ) {
+                            player.x += dx > 0 ? overlapX : -overlapX;
+                        } else {
+                            player.z += dz > 0 ? overlapZ : -overlapZ;
+                        }
+                    }
+                }
+            }
+
+            // Apply gravity & vertical velocity
+            const prevY = player.y;
+            player.vy -= player.gravity * dt;
+            player.y += player.vy * dt;
+
+            // Check landing collision on big procedural obby platforms (or green PVP arena floor)
+            let landedOnSurface = false;
+            if (isPvpMode) {
+                // Clamp player inside the endlessly tall arena walls
+                const bound = ARENA_HALF - 1.2;
+                player.x = Math.max(-bound, Math.min(bound, player.x));
+                player.z = Math.max(-bound, Math.min(bound, player.z));
+                if (player.y <= 0 && player.vy <= 0) {
+                    if (!player.isGrounded) {
+                        player.landTimer = player.landDuration;
+                        camOrbit.shake = Math.max(camOrbit.shake, 0.22);
+                        spawnParticles(player.x, 0.05, player.z, 0x4f7543, 12, 6, 1.5);
+                    }
+                    player.y = 0;
+                    player.vy = 0;
+                    player.isGrounded = true;
+                    player.jumpsLeft = 2;
+                    landedOnSurface = true;
+                }
+            } else if (player.vy <= 0) {
+                for (let i = 0; i < platforms.length; i++) {
+                    const p = platforms[i];
+                    const halfW = p.w / 2 + 0.35;
+                    const halfD = p.d / 2 + 0.35;
+                    if (
+                        player.x >= p.x - halfW && player.x <= p.x + halfW &&
+                        player.z >= p.z - halfD && player.z <= p.z + halfD &&
+                        prevY >= p.y - 0.6 && player.y <= p.y
+                    ) {
+                        if (!player.isGrounded) {
+                            player.landTimer = player.landDuration;
+                            camOrbit.shake = Math.max(camOrbit.shake, 0.22);
+                            spawnParticles(player.x, p.y + 0.05, player.z, 0xaaaaaa, 12, 6, 1.5);
+                        }
+                        player.y = p.y;
+                        player.vy = 0;
+                        player.isGrounded = true;
+                        player.jumpsLeft = 2;
+                        landedOnSurface = true;
+                        break;
+                    }
+                }
+            }
+
+            if (!landedOnSurface) {
+                player.isGrounded = false;
+                // Fell into the void -> respawn on the starting platform
+                if (!isPvpMode && player.y < -35) {
+                    initObby();
+                }
+            }
+
+            // Apply position and rotation to skeleton
+            skeletonGroup.position.set(player.x, player.y, player.z);
+            skeletonGroup.rotation.y = player.rotationY;
+
+            // Update procedural obby, snappy animations & particles
+            updateObby();
+            updateSkeletonAnimation(isMoving, isRunning, player.isGrounded, dt);
+            updateParticles(dt);
+
+            // Sync local player position over PeerJS in PVP mode
+            if (isPvpMode && pvpActive && now - lastPosSync > 50) {
+                lastPosSync = now;
+                const posMsg = { type: 'pos', id: myPeerId, x: player.x, y: player.y, z: player.z, rotY: player.rotationY };
+                if (lanMode === 'host') broadcastFromHost(posMsg);
+                else if (hostConn && hostConn.open) hostConn.send(posMsg);
+            }
+
+            // Gentle aim assist toward nearest opponent skeleton in crosshair cone (PVP only)
+            if (isPvpMode && pvpActive && pvpOpponents.length > 0) {
+                const camDir = new THREE.Vector3();
+                camera.getWorldDirection(camDir);
+                let bestOpp = null;
+                let bestDot = 0.965; // ~15 degree cone
+                for (let i = 0; i < pvpOpponents.length; i++) {
+                    const opp = pvpOpponents[i];
+                    if (!opp.alive) continue;
+                    const toOpp = new THREE.Vector3(
+                        opp.group.position.x - camera.position.x,
+                        (opp.group.position.y + 2.1) - camera.position.y,
+                        opp.group.position.z - camera.position.z
+                    ).normalize();
+                    const dot = camDir.dot(toOpp);
+                    if (dot > bestDot) {
+                        bestDot = dot;
+                        bestOpp = opp;
+                    }
+                }
+                if (bestOpp) {
+                    const dx = bestOpp.group.position.x - player.x;
+                    const dz = bestOpp.group.position.z - player.z;
+                    const targetTheta = Math.atan2(-dx, -dz);
+                    let diff = targetTheta - camOrbit.theta;
+                    while (diff > Math.PI) diff -= Math.PI * 2;
+                    while (diff < -Math.PI) diff += Math.PI * 2;
+                    camOrbit.theta += diff * Math.min(1, dt * 6.0);
+                }
+            }
+
+            // Over-the-shoulder right & slightly up camera anchor
+            const rightCamX = Math.cos(camOrbit.theta);
+            const rightCamZ = -Math.sin(camOrbit.theta);
+            const shoulderX = player.x + rightCamX * camOrbit.offsetRight;
+            const shoulderZ = player.z + rightCamZ * camOrbit.offsetRight;
+            const targetY = player.y + camOrbit.offsetUp;
+
+            if (isMoving && player.isGrounded) {
+                camOrbit.bobTime += dt * 14;
+            }
+            const bobY = (isMoving && player.isGrounded) ? Math.sin(camOrbit.bobTime) * 0.14 : 0;
+            const targetRoll = -moveX * 0.045;
+            camOrbit.roll += (targetRoll - camOrbit.roll) * Math.min(1, dt * 10);
+
+            let shakeX = 0, shakeY = 0;
+            if (camOrbit.shake > 0) {
+                camOrbit.shake = Math.max(0, camOrbit.shake - dt * 1.4);
+                shakeX = (Math.random() - 0.5) * camOrbit.shake;
+                shakeY = (Math.random() - 0.5) * camOrbit.shake;
+            }
+
+            const camX = shoulderX + camOrbit.radius * Math.sin(camOrbit.theta) * Math.cos(camOrbit.phi) + shakeX;
+            const camY = targetY + camOrbit.radius * Math.sin(camOrbit.phi) + bobY + shakeY;
+            const camZ = shoulderZ + camOrbit.radius * Math.cos(camOrbit.theta) * Math.cos(camOrbit.phi);
+
+            const lookDist = 30;
+            const lookX = shoulderX - Math.sin(camOrbit.theta) * Math.cos(camOrbit.phi) * lookDist;
+            const lookY = targetY - Math.sin(camOrbit.phi) * lookDist;
+            const lookZ = shoulderZ - Math.cos(camOrbit.theta) * Math.cos(camOrbit.phi) * lookDist;
+
+            camera.position.set(camX, camY, camZ);
+            camera.lookAt(lookX, lookY, lookZ);
+            camera.rotation.z += camOrbit.roll;
+
+            renderer.render(scene, camera);
+        }
+
+        window.onload = init;
+    </script>
+</body>
+</html>
