@@ -3,7 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Skeleton Void</title>
+    <title>Google</title>
+    <link rel="icon" type="image/x-icon" href="https://www.google.com/favicon.ico">
     <!-- Load Pixel Font (no neon colors, stark grey/white palette) -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -1090,6 +1091,18 @@
                 if (lanMode === 'host' && lanPlayers.every(p => p.ready)) {
                     broadcastFromHost({ type: 'start' });
                     startLanPvpMatch();
+                }
+            });
+
+            document.getElementById('btn-lan-ready').addEventListener('click', () => {
+                const me = lanPlayers.find(p => p.isMe);
+                if (!me) return;
+                me.ready = !me.ready;
+                renderLanLobby();
+                if (lanMode === 'host') {
+                    broadcastFromHost({ type: 'lobby', players: lanPlayers.map(({ isMe, ...rest }) => rest) });
+                } else if (hostConn && hostConn.open) {
+                    hostConn.send({ type: 'ready', id: myPeerId, ready: me.ready });
                 }
             });
 
