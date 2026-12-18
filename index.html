@@ -513,6 +513,11 @@
         let pvpActive = false;
         let pvpCountdownActive = false;
         let playerHp = 100;
+        let isFirstPerson = false;
+        let bulletTracers = [];
+        let bulletHoles = [];
+        const MAX_BULLET_HOLES = 5;
+        const BULLET_HOLE_LIFETIME = 1.0;
 
         const player = {
             x: 0,
@@ -720,6 +725,61 @@
                 const s = Math.max(0.05, p.life * 2.2);
                 p.mesh.scale.set(s, s, s);
             }
+
+            // Update short-lived bullet tracer lines
+            for (let i = bulletTracers.length - 1; i >= 0; i--) {
+                const t = bulletTracers[i];
+                t.life -= dt;
+                if (t.life <= 0) {
+                    scene.remove(t.line);
+                    t.line.geometry.dispose();
+                    t.line.material.dispose();
+                    bulletTracers.splice(i, 1);
+                }
+            }
+
+            // Update 2D white bullet holes (1 second lifetime)
+            for (let i = bulletHoles.length - 1; i >= 0; i--) {
+                const h = bulletHoles[i];
+                h.life -= dt;
+                if (h.life <= 0) {
+                    scene.remove(h.mesh);
+                    h.mesh.geometry.dispose();
+                    h.mesh.material.dispose();
+                    bulletHoles.splice(i, 1);
+                }
+            }
+        }
+
+        function spawnBulletTracer(startPos, endPos) {
+            const geo = new THREE.BufferGeometry().setFromPoints([startPos, endPos]);
+            const mat = new THREE.LineBasicMaterial({ color: 0xffffff });
+            const line = new THREE.Line(geo, mat);
+            scene.add(line);
+            bulletTracers.push({ line, life: 0.06 });
+        }
+
+        function spawnBulletHole(point, normal) {
+            // Enforce max 5 bullet holes for performance
+            while (bulletHoles.length >= MAX_BULLET_HOLES) {
+                const oldest = bulletHoles.shift();
+                scene.remove(oldest.mesh);
+                oldest.mesh.geometry.dispose();
+                oldest.mesh.material.dispose();
+            }
+            const geo = new THREE.PlaneGeometry(0.28, 0.28);
+            const mat = new THREE.MeshBasicMaterial({
+                color: 0xffffff,
+                side: THREE.DoubleSide
+            });
+            const hole = new THREE.Mesh(geo, mat);
+            hole.position.copy(point);
+            if (normal) {
+                hole.position.addScaledVector(normal, 0.03);
+                hole.lookAt(point.clone().add(normal));
+            }
+            scene.add(hole);
+            bulletHoles.push({ mesh: hole, life: BULLET_HOLE_LIFETIME });
         }
 
         function triggerJump() {
@@ -771,40 +831,72 @@
             recoilTimer = 0.14;
             camOrbit.shake = Math.max(camOrbit.shake, 0.16);
 
-            // Muzzle flash particles near skeleton's right hand
+            // Muzzle flash particles near skeleton's right hand (or camera in 1st person)
             const forwardX = -Math.sin(camOrbit.theta);
             const forwardZ = -Math.cos(camOrbit.theta);
-            spawnParticles(
-                player.x + forwardX * 1.4,
-                player.y + 2.1,
-                player.z + forwardZ * 1.4,
-                0xe6c87a, 6, 8, 1.0
-            );
+            const muzzlePos = isFirstPerson
+                ? camera.position.clone().add(new THREE.Vector3(forwardX * 0.8, -0.25, forwardZ * 0.8))
+                : new THREE.Vector3(player.x + forwardX * 1.4, player.y + 2.1, player.z + forwardZ * 1.4);
 
-            // Raycast from center crosshair in PVP mode (10 damage per hit)
+            spawnParticles(muzzlePos.x, muzzlePos.y, muzzlePos.z, 0xe6c87a, 6, 8, 1.0);
+
+            // Raycast from center crosshair for tracer line, 2D white bullet hole, and PVP damage
+            const raycaster = new THREE.Raycaster();
+            raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+            const defaultEnd = raycaster.ray.origin.clone().add(raycaster.ray.direction.clone().multiplyScalar(80));
+            let tracerEnd = defaultEnd;
+
+            // Collect shootable environment meshes (platforms or arena)
+            const envTargets = [];
+            if (isPvpMode && arenaGroup) {
+                arenaGroup.traverse(obj => {
+                    if (obj.isMesh) envTargets.push(obj);
+                });
+            } else {
+                platforms.forEach(p => envTargets.push(p.mesh));
+            }
+
+            const envHits = envTargets.length > 0 ? raycaster.intersectObjects(envTargets, false) : [];
+            let nearestEnvHit = envHits.length > 0 ? envHits[0] : null;
+            let hitOpponent = false;
+
+            // Raycast against opponent skeletons in PVP mode (10 damage per hit)
             if (isPvpMode && pvpActive && pvpOpponents.length > 0) {
-                const raycaster = new THREE.Raycaster();
-                raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
                 for (let i = 0; i < pvpOpponents.length; i++) {
                     const opp = pvpOpponents[i];
                     if (!opp.alive) continue;
                     const hits = raycaster.intersectObjects(opp.hitMeshes, false);
                     if (hits.length > 0) {
-                        opp.hp = Math.max(0, opp.hp - 10);
-                        spawnParticles(hits[0].point.x, hits[0].point.y, hits[0].point.z, 0xb8b8b8, 10, 7, 1.0);
-                        if (opp.id) {
-                            const hitMsg = { type: 'hit', targetId: opp.id, dmg: 10 };
-                            if (lanMode === 'host') broadcastFromHost(hitMsg);
-                            else if (hostConn && hostConn.open) hostConn.send(hitMsg);
+                        if (!nearestEnvHit || hits[0].distance < nearestEnvHit.distance) {
+                            hitOpponent = true;
+                            tracerEnd = hits[0].point.clone();
+                            opp.hp = Math.max(0, opp.hp - 10);
+                            spawnParticles(hits[0].point.x, hits[0].point.y, hits[0].point.z, 0xb8b8b8, 10, 7, 1.0);
+                            if (opp.id) {
+                                const hitMsg = { type: 'hit', targetId: opp.id, dmg: 10 };
+                                if (lanMode === 'host') broadcastFromHost(hitMsg);
+                                else if (hostConn && hostConn.open) hostConn.send(hitMsg);
+                            }
+                            if (opp.hp <= 0) {
+                                opp.alive = false;
+                                scene.remove(opp.group);
+                            }
+                            break;
                         }
-                        if (opp.hp <= 0) {
-                            opp.alive = false;
-                            scene.remove(opp.group);
-                        }
-                        break;
                     }
                 }
             }
+
+            if (!hitOpponent && nearestEnvHit) {
+                tracerEnd = nearestEnvHit.point.clone();
+                const worldNormal = nearestEnvHit.face
+                    ? nearestEnvHit.face.normal.clone().transformDirection(nearestEnvHit.object.matrixWorld)
+                    : null;
+                spawnBulletHole(nearestEnvHit.point, worldNormal);
+                spawnParticles(nearestEnvHit.point.x, nearestEnvHit.point.y, nearestEnvHit.point.z, 0xffffff, 4, 4, 0.7);
+            }
+
+            spawnBulletTracer(muzzlePos, tracerEnd);
         }
 
         function setKey(e, isDown) {
@@ -814,6 +906,13 @@
             }
             if (e.code === 'Space') {
                 if (isDown && !e.repeat) triggerJump();
+                return;
+            }
+            if (e.key.toLowerCase() === 'v') {
+                if (isDown && !e.repeat) {
+                    isFirstPerson = !isFirstPerson;
+                    if (skeletonGroup) skeletonGroup.visible = !isFirstPerson;
+                }
                 return;
             }
             const k = e.key.toLowerCase();
@@ -1906,26 +2005,7 @@
                     if (dot > bestDot) {
                         bestDot = dot;
                         bestOpp = opp;
-                    }
-                }
-                if (bestOpp) {
-                    const dx = bestOpp.group.position.x - player.x;
-                    const dz = bestOpp.group.position.z - player.z;
-                    const targetTheta = Math.atan2(-dx, -dz);
-                    let diff = targetTheta - camOrbit.theta;
-                    while (diff > Math.PI) diff -= Math.PI * 2;
-                    while (diff < -Math.PI) diff += Math.PI * 2;
-                    camOrbit.theta += diff * Math.min(1, dt * 6.0);
-                }
-            }
-
-            // Over-the-shoulder right & slightly up camera anchor
-            const rightCamX = Math.cos(camOrbit.theta);
-            const rightCamZ = -Math.sin(camOrbit.theta);
-            const shoulderX = player.x + rightCamX * camOrbit.offsetRight;
-            const shoulderZ = player.z + rightCamZ * camOrbit.offsetRight;
-            const targetY = player.y + camOrbit.offsetUp;
-
+            // Over-the-shoulder right & slightly up camera anchor (or First-Person on V)
             if (isMoving && player.isGrounded) {
                 camOrbit.bobTime += dt * 14;
             }
@@ -1940,18 +2020,37 @@
                 shakeY = (Math.random() - 0.5) * camOrbit.shake;
             }
 
-            const camX = shoulderX + camOrbit.radius * Math.sin(camOrbit.theta) * Math.cos(camOrbit.phi) + shakeX;
-            const camY = targetY + camOrbit.radius * Math.sin(camOrbit.phi) + bobY + shakeY;
-            const camZ = shoulderZ + camOrbit.radius * Math.cos(camOrbit.theta) * Math.cos(camOrbit.phi);
+            if (isFirstPerson) {
+                const eyeX = player.x + shakeX;
+                const eyeY = player.y + 2.75 + bobY + shakeY;
+                const eyeZ = player.z;
+                const lookDist = 30;
+                const lookX = eyeX - Math.sin(camOrbit.theta) * Math.cos(camOrbit.phi) * lookDist;
+                const lookY = eyeY - Math.sin(camOrbit.phi) * lookDist;
+                const lookZ = eyeZ - Math.cos(camOrbit.theta) * Math.cos(camOrbit.phi) * lookDist;
+                camera.position.set(eyeX, eyeY, eyeZ);
+                camera.lookAt(lookX, lookY, lookZ);
+                camera.rotation.z += camOrbit.roll;
+            } else {
+                const rightCamX = Math.cos(camOrbit.theta);
+                const rightCamZ = -Math.sin(camOrbit.theta);
+                const shoulderX = player.x + rightCamX * camOrbit.offsetRight;
+                const shoulderZ = player.z + rightCamZ * camOrbit.offsetRight;
+                const targetY = player.y + camOrbit.offsetUp;
 
-            const lookDist = 30;
-            const lookX = shoulderX - Math.sin(camOrbit.theta) * Math.cos(camOrbit.phi) * lookDist;
-            const lookY = targetY - Math.sin(camOrbit.phi) * lookDist;
-            const lookZ = shoulderZ - Math.cos(camOrbit.theta) * Math.cos(camOrbit.phi) * lookDist;
+                const camX = shoulderX + camOrbit.radius * Math.sin(camOrbit.theta) * Math.cos(camOrbit.phi) + shakeX;
+                const camY = targetY + camOrbit.radius * Math.sin(camOrbit.phi) + bobY + shakeY;
+                const camZ = shoulderZ + camOrbit.radius * Math.cos(camOrbit.theta) * Math.cos(camOrbit.phi);
 
-            camera.position.set(camX, camY, camZ);
-            camera.lookAt(lookX, lookY, lookZ);
-            camera.rotation.z += camOrbit.roll;
+                const lookDist = 30;
+                const lookX = shoulderX - Math.sin(camOrbit.theta) * Math.cos(camOrbit.phi) * lookDist;
+                const lookY = targetY - Math.sin(camOrbit.phi) * lookDist;
+                const lookZ = shoulderZ - Math.cos(camOrbit.theta) * Math.cos(camOrbit.phi) * lookDist;
+
+                camera.position.set(camX, camY, camZ);
+                camera.lookAt(lookX, lookY, lookZ);
+                camera.rotation.z += camOrbit.roll;
+            }
 
             renderer.render(scene, camera);
         }
