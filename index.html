@@ -2005,6 +2005,22 @@
                     if (dot > bestDot) {
                         bestDot = dot;
                         bestOpp = opp;
+                    }
+                }
+                if (bestOpp) {
+                    const dx = bestOpp.group.position.x - camera.position.x;
+                    const dy = (bestOpp.group.position.y + 2.1) - camera.position.y;
+                    const dz = bestOpp.group.position.z - camera.position.z;
+                    const targetTheta = Math.atan2(-dx, -dz);
+                    const targetPhi = Math.asin(-dy / Math.max(0.001, Math.hypot(dx, dy, dz)));
+                    let diffTheta = targetTheta - camOrbit.theta;
+                    while (diffTheta > Math.PI) diffTheta -= Math.PI * 2;
+                    while (diffTheta < -Math.PI) diffTheta += Math.PI * 2;
+                    camOrbit.theta += diffTheta * Math.min(1, dt * 6);
+                    camOrbit.phi += (targetPhi - camOrbit.phi) * Math.min(1, dt * 6);
+                }
+            }
+
             // Over-the-shoulder right & slightly up camera anchor (or First-Person on V)
             if (isMoving && player.isGrounded) {
                 camOrbit.bobTime += dt * 14;
